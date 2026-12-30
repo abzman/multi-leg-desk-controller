@@ -13,7 +13,7 @@ presets, calibration). Flash the firmware again afterwards and it carries on.
 
 | # | Sketch | Needs | What it proves |
 |---|--------|-------|----------------|
-| 1 | `test_display` | display on GPIO 23/27 | TM1651 answers, every segment works, brightness, all firmware messages |
+| 1 | `test_display` | display on GPIO 23/27 | TM1651 answers, every segment works, brightness, all firmware messages, decimal points |
 | 2 | `test_buttons` | UP/DOWN on GPIO 18/19 | presses, hold times, contact bounce, the both-buttons combo |
 | 3 | `test_preset_ladder` | R-2R ladder on GPIO 33 | each preset button's voltage, noise and margin; chords rejected |
 | 4 | `test_motor_driver` | BTS7960 board on I2C 21/22, 24 V | bus, address, PWM, each port both ways, brake/coast, raw channels |
@@ -51,7 +51,7 @@ It also copies `secrets.h` into `test_wifi_mqtt` if the main sketch has one.
 
 | Sketch | Commands |
 |--------|----------|
-| test_display | `show <txt>` `b <0-7>` `on` `off` `seg <digit> <hex>` `walk` `count` `msgs` `all` |
+| test_display | `show <txt>` `b <0-7>` `on` `off` `seg <digit> <hex>` `dp on/off` `dpwalk` `dpraw <hex>` `walk` `count` `msgs` `all` |
 | test_buttons | (none, just press buttons) |
 | test_preset_ladder | `live` `levels` `noise` `table` |
 | test_motor_driver | `scan` `run <port> <duty> [ms]` `all <duty> [ms]` `brake <p>` `coast <p>` `regs` `ch <n> <val>` `power on/off` `map` |

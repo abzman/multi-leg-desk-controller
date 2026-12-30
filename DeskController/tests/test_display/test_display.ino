@@ -10,12 +10,19 @@
 //    4. brightness ramp 0..7
 //    5. counter 0..999
 //    6. every message the firmware shows (Er1, H--, P 1, S 2, ...)
+//    7. decimal points: on/off with 888 showing, then a walk through all 7
+//       bits of display address 3 (where the LEDC68 wires its dots). The
+//       left digits show which bit is lit ("b0".."b6", then "AL" for all),
+//       the right digit stays blank. Note which bit lights what.
 //
 //  Then, serial 115200:
 //    show <text>    up to 3 chars, e.g.  show 102   show Er2   show P 1
 //    b <0-7>        brightness
 //    on | off
 //    seg <d> <hex>  raw segments for digit d (0=left), bit0=a .. bit6=g
+//    dp on | dp off   decimal points (address 3 bit 0x08)
+//    dpwalk           rerun the address-3 bit walk
+//    dpraw <hex>      raw address-3 byte, e.g. dpraw 08   dpraw 7f
 //    walk | count | msgs | all   rerun parts of the self-test
 //
 //  Power the board from 3.3 V. With wires over ~20 cm, add 10k from DIO to 3.3 V.
@@ -56,7 +63,7 @@ void walk() {
 
 void count() {
   Serial.println("Counting 0..999");
-  char buf[4];
+  char buf[12];
   for (int i = 0; i <= 999; i += (i < 20 ? 1 : 7)) { snprintf(buf, sizeof buf, "%d", i); disp.print(buf); delay(15); }
   disp.print("999"); delay(300);
 }
@@ -68,6 +75,42 @@ void msgs() {
                         "calibrating leg 0", "learning button 1", "calibration done"};
   Serial.println("Firmware messages:");
   for (int i = 0; i < 14; i++) { disp.print(m[i]); Serial.printf("  '%s'  %s\n", m[i], what[i]); delay(900); }
+}
+
+// Walk the 7 bits of display address 3. On the LEDC68 the decimal points
+// hang off this 4th position (bit 3 = 0x08 per the Gotek docs). Other bits
+// may light nothing, or extra dots/segments on some board variants.
+void dpWalk() {
+  const char names[] = "abcdefg";
+  disp.on();
+  Serial.println("Address-3 walk. The left digits show the bit number (b0..b6); write down what else lights:");
+  for (int b = 0; b < 7; b++) {
+    char label[4] = {'b', (char)('0' + b), ' ', 0};   // e.g. "b3 ": digits 0-1, digit 2 blank
+    disp.print(label);
+    disp.setAddress3(1 << b);
+    Serial.printf("  bit %d (0x%02X, segment %c of position 4)%s\n", b, 1 << b, names[b],
+                  b == 3 ? "  <- expected: the right two decimal points" : "");
+    delay(1500);
+  }
+  disp.print("AL ");
+  disp.setAddress3(0x7F);
+  Serial.println("  all 7 bits on (0x7F, display shows AL): everything wired to address 3");
+  delay(2000);
+  uint8_t blank[3] = {0, 0, 0};
+  disp.writeSegments(blank);
+  disp.setAddress3(0x00);
+  Serial.println("  address 3 cleared. Use 'dpraw <hex>' to retry any bit.");
+}
+
+void dpTest() {
+  disp.print("888"); disp.on();
+  Serial.println("Decimal points ON with 888 (see where the dots sit relative to the digits)");
+  disp.setDecimalPoints(true);  delay(2000);
+  Serial.println("Decimal points OFF");
+  disp.setDecimalPoints(false); delay(1000);
+  for (int i = 0; i < 4; i++) { disp.setDecimalPoints(i % 2 == 0); delay(300); }   // blink
+  disp.setDecimalPoints(false);
+  dpWalk();
 }
 
 void selfTest() {
@@ -83,8 +126,10 @@ void selfTest() {
   count();
   Serial.println("5. messages");
   msgs();
+  Serial.println("6. decimal points");
+  dpTest();
   disp.print("rdy");                                 // "ready" (no k in a 7-segment font)
-  Serial.println("Self-test done. Commands: show <txt> | b <0-7> | on | off | seg <d> <hex> | walk | count | msgs | all");
+  Serial.println("Self-test done. Commands: show <txt> | b <0-7> | on | off | seg <d> <hex> | dp on|off | dpwalk | dpraw <hex> | walk | count | msgs | all");
 }
 
 void setup() {
@@ -118,9 +163,17 @@ void loop() {
       Serial.printf("digit %d = 0x%02X\n", d, raw[d]);
     } else Serial.println("usage: seg <digit 0-2> <hex 00-7F>");
   }
+  else if (lower == "dp on")  { disp.setDecimalPoints(true);  disp.on(); Serial.println("decimal points on (address 3 = 0x08)"); }
+  else if (lower == "dp off") { disp.setDecimalPoints(false); Serial.println("decimal points off"); }
+  else if (lower == "dpwalk") dpWalk();
+  else if (lower.startsWith("dpraw ")) {
+    unsigned v = 0;
+    if (sscanf(line.c_str() + 6, "%x", &v) == 1) { disp.setAddress3(v); disp.on(); Serial.printf("address 3 = 0x%02X\n", disp.address3()); }
+    else Serial.println("usage: dpraw <hex 00-7F>");
+  }
   else if (lower == "walk")  walk();
   else if (lower == "count") count();
   else if (lower == "msgs")  msgs();
   else if (lower == "all")   selfTest();
-  else Serial.println("? show <txt> | b <0-7> | on | off | seg <d> <hex> | walk | count | msgs | all");
+  else Serial.println("? show <txt> | b <0-7> | on | off | seg <d> <hex> | dp on|off | dpwalk | dpraw <hex> | walk | count | msgs | all");
 }

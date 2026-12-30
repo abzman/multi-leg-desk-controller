@@ -49,9 +49,24 @@ public:
     start(); writeByte(0x40); stop();             // data cmd: write, auto-increment
     start(); writeByte(0xC0);                     // address 0
     for (int i = 0; i < 3; i++) { writeByte(seg[i] & 0x7F); _shown[i] = seg[i]; }
-    writeByte(0x00);                              // address 3: decimal points off
+    writeByte(_dp);                               // address 3: decimal points (kept as set)
     stop();
   }
+
+  // Decimal points. On the Gotek LEDC68 they aren't part of each digit:
+  // they hang off a 4th display position (address 3). Bit 3 (0x08) lights
+  // the RIGHT TWO dots together. The left dot isn't wired to anything the
+  // TM1651 can drive, so no bit lights it (tested on an SP410312N display).
+  void setDecimalPoints(bool on) { setAddress3(on ? 0x08 : 0x00); }
+
+  // Raw byte for display address 3 (bit0..6), to find out what your board
+  // wires there. Stays in effect for later writeSegments()/print() calls.
+  void setAddress3(uint8_t bits) {
+    _dp = bits & 0x7F;
+    start(); writeByte(0x44); stop();             // data cmd: write, FIXED address
+    start(); writeByte(0xC3); writeByte(_dp); stop();
+  }
+  uint8_t address3() const { return _dp; }
 
   // Up to 3 characters, right-aligned if shorter.
   void print(const char* s) {
@@ -105,7 +120,7 @@ public:
   }
 
 private:
-  uint8_t _clk, _dio, _bright = 4;
+  uint8_t _clk, _dio, _bright = 4, _dp = 0;
   bool    _on = false;
   bool    _lastAck = false;
   uint8_t _shown[3];
